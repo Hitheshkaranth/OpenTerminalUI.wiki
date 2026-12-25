@@ -1,140 +1,213 @@
 # Getting Started
 
+This page covers installing OpenTerminalUI, logging in for the first time, configuring keys, and fixing common problems.
+
+---
+
 ## Prerequisites
 
-| Requirement | Version | Notes |
-|---|---|---|
-| Python | 3.11+ | Required |
-| Node.js | 22+ | Required for frontend |
-| Git | any | Required |
-| Docker + Compose | v2+ | Optional but recommended |
-| Redis | 7+ | Optional L2 cache |
-| PostgreSQL | 16+ | Optional (SQLite used by default) |
+| Install route | You need |
+|---|---|
+| Docker (recommended) | Docker with Compose v2, and the Docker daemon running |
+| Local (no Docker) | Python 3.11+, Node 22.12+ with npm, git |
+
+API keys are optional. Without them the app uses free fallback sources (for example yfinance), and anything that is not live data is labelled in the UI.
 
 ---
 
-## Option A: Docker (recommended)
+## One-command install
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/YOUR_ORG/OpenTerminalUI.git
+git clone https://github.com/Hitheshkaranth/OpenTerminalUI.git
 cd OpenTerminalUI
-
-# 2. Configure environment
-cp .env.example .env
-# Edit .env and fill in your API keys (see table below)
-
-# 3. Start everything
-docker compose up --build
+./install.sh                # macOS / Linux / WSL
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The backend API runs on port 8000.
+On Windows, run `./install.ps1` from PowerShell. `make install` (or `make up`) runs `install.sh`.
 
-To enable PostgreSQL and Redis (optional):
+What the installer does:
 
-```bash
-docker compose --profile postgres --profile redis up --build
-```
+1. Copies `.env.example` to `.env` if `.env` does not exist. An existing `.env` is kept; only blank values are filled.
+2. Generates `JWT_SECRET_KEY`, `CACHE_SIGNING_KEY`, `REDIS_PASSWORD` and `POSTGRES_PASSWORD`.
+3. Sets `BOOTSTRAP_ADMIN_EMAIL` (default `admin@openterminal.local`) and generates a unique `BOOTSTRAP_ADMIN_PASSWORD`.
+4. Picks a mode: **Docker** if Docker Compose is installed and the daemon is running, otherwise **local**. Force one with `OTUI_MODE=docker ./install.sh` or `OTUI_MODE=local ./install.sh` (PowerShell: `$env:OTUI_MODE="docker"; ./install.ps1`).
+5. Builds and starts the app at http://localhost:8000 (override with `APP_PORT`) and prints the admin login.
+
+Local mode also sets `OPENTERMINALUI_ENV=development` (it runs on SQLite, which production mode refuses), installs `backend/requirements.txt` into `.venv`, builds the frontend, runs Alembic migrations, seeds the admin and runs uvicorn in the foreground.
 
 ---
 
-## Option B: Manual Setup
+## Docker Compose by hand
+
+`docker-compose.yml` defines three services. There are no Compose profiles.
+
+| Service | Image | Port | Notes |
+|---|---|---|---|
+| `backend` | built from `Dockerfile` (`openterminalui:latest`) | `${APP_PORT:-8000}:8000` | Serves the API and the built frontend |
+| `postgres` | `postgres:16-alpine` | `127.0.0.1:${POSTGRES_PORT:-5432}:5432` | Bound to localhost only |
+| `redis` | `redis:7-alpine` | none | Reachable only on the Compose network, password-protected |
+
+There is no separate frontend container: the Dockerfile builds the frontend and the backend serves it.
+
+```bash
+cp .env.example .env
+# Set these (generate each secret with: openssl rand -hex 32):
+#   JWT_SECRET_KEY, CACHE_SIGNING_KEY, REDIS_PASSWORD, POSTGRES_PASSWORD
+#   BOOTSTRAP_ADMIN_PASSWORD   (so an admin is created on first start)
+docker compose up -d --build
+```
+
+Compose refuses to start if `JWT_SECRET_KEY`, `CACHE_SIGNING_KEY`, `REDIS_PASSWORD` or `POSTGRES_PASSWORD` is missing. `OPENTERMINALUI_ENV` defaults to `production` in Compose.
+
+On container start, `backend/entrypoint.sh` runs `alembic upgrade head` (unless `RUN_MIGRATIONS=0`), runs `scripts/seed_admin.py`, then starts uvicorn on port 8000.
+
+Inside Docker, `LM_STUDIO_BASE_URL` defaults to `http://host.docker.internal:1234/v1` so the container can reach LM Studio on the host.
+
+Prebuilt images for amd64 and arm64 are pushed to GHCR (`ghcr.io/hitheshkaranth/openterminalui`) for each published release. See the [Releases](https://github.com/Hitheshkaranth/OpenTerminalUI/releases) page for the pull command.
+
+---
+
+## Manual development setup
+
+Run the backend and the Vite dev server separately for hot reload.
 
 ### Backend
 
 ```bash
-cd OpenTerminalUI
-
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate    # Windows: .venv\Scripts\activate
-
-# Install dependencies
-pip install -r backend/requirements.txt
-
-# Configure environment
-cp .env.example .env         # edit with your keys
-
-# Run the backend
-PYTHONPATH=. uvicorn backend.main:app --reload --port 8000
+python3.11 -m venv .venv
+source .venv/bin/activate              # Windows: .venv\Scripts\activate
+pip install -r backend/requirements-dev.txt   # includes requirements.txt
+cp .env.example .env                   # set OPENTERMINALUI_ENV=development and the secrets
+PYTHONPATH=. alembic -c backend/alembic.ini upgrade head
+PYTHONPATH=. python scripts/seed_admin.py     # or: make seed-admin
+PYTHONPATH=. uvicorn backend.main:app --reload --port 8010
 ```
+
+Development mode uses SQLite (`OPENTERMINALUI_SQLITE_URL`, default `sqlite:///data/openterminalui.db`) when `DATABASE_URL` is blank. A running Redis is optional in development; if `REDIS_URL` is unreachable the readiness check reports it.
 
 ### Frontend
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm ci
-
-# Start dev server
-npm run dev
+npm run dev        # http://localhost:5173
 ```
 
-Open [http://localhost:5173](http://localhost:5173).
+The Vite dev server proxies `/api` to `http://127.0.0.1:8010` by default. If your backend runs on another port, set `VITE_PROXY_TARGET`, for example `VITE_PROXY_TARGET=http://127.0.0.1:8000 npm run dev`.
+
+### Ports
+
+| What | Port |
+|---|---|
+| App via installer or Docker (backend + built UI) | 8000 |
+| Vite dev server | 5173 |
+| Backend behind the Vite proxy (default target) | 8010 |
+| Playwright e2e: preview server / backend | 4173 / 8010 |
+| Postgres (Docker, localhost only) | 5432 |
 
 ---
 
-## Environment Variables
+## First login and the admin account
 
-Copy `.env.example` to `.env` and set these variables:
+There are no default credentials. The first admin is created from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`:
 
-| Variable | Type | Default | Description |
-|---|---|---|---|
-| `FMP_API_KEY` | string | — | Financial Modeling Prep API key (US historical data) |
-| `FINNHUB_API_KEY` | string | — | Finnhub API key (US real-time WebSocket) |
-| `FINNHUB_WS_ENABLED` | bool | `true` | Enable Finnhub WebSocket feed |
-| `KITE_API_KEY` | string | — | Zerodha Kite API key (India real-time) |
-| `KITE_API_SECRET` | string | — | Zerodha Kite API secret |
-| `KITE_ACCESS_TOKEN` | string | — | Daily Kite access token (refresh each morning) |
-| `REDIS_URL` | string | _(empty)_ | Redis connection URL for L2 cache. Leave empty to skip Redis. |
-| `OPENTERMINALUI_PREFETCH_ENABLED` | int | `0` | Set to `1` to enable background data prefetching |
-| `OPENTERMINALUI_SQLITE_URL` | string | `sqlite:////data/openterminalui.db` | SQLite database path |
-| `OPENTERMINALUI_CORS_ORIGINS` | string | `http://localhost:5173` | Comma-separated allowed CORS origins |
-| `CHART_CACHE_TTL` | int | `900` | Chart data cache TTL in seconds |
+- `scripts/seed_admin.py` creates the admin only if **no user exists yet** and a password is set. Otherwise it does nothing, so it never overwrites a real deployment.
+- The installers and the Docker entrypoint run it automatically. Run it yourself with `make seed-admin`.
+- The installer prints the credentials and they stay in `.env`. Change the password after the first login.
 
-> **Security:** Never commit `.env` to git. The file is already in `.gitignore`.
+Logging in: open http://localhost:8000 (or http://localhost:5173 in dev). The root URL shows the landing page; the app itself is at `/login` and `/home`.
+
+Other accounts:
+
+- Self-registration (`/register`) is open in development and off in production unless `REGISTRATION_ENABLED=1`. The very first account can always be created.
+- Registered accounts start with the `viewer` role. Only an admin can change roles.
+- Admin-only actions include enabling plugins and editing provider keys in Settings.
 
 ---
 
-## Verifying the Installation
+## Environment variables
 
-1. Open the browser at [http://localhost:5173](http://localhost:5173) — you should see the login page.
-2. Check the backend health endpoint: `curl http://localhost:8000/api/health`
-3. Run the test gate:
+All configuration lives in one repo-root `.env`, read by both the backend and Docker Compose. `make keys` (`scripts/setup-keys.sh`) walks through the API keys interactively. Admins can also view, test and update provider keys in **Settings > Data Providers**; some changes need a restart.
+
+The tables below list the variables you are most likely to set. `.env.example` has the full list with comments.
+
+### App and runtime
+
+| Variable | Purpose |
+|---|---|
+| `OPENTERMINALUI_ENV` | `production` (default when unset) or `development`. Outside development, secrets are mandatory, SQLite is refused and auth cannot be disabled |
+| `JWT_SECRET_KEY`, `CACHE_SIGNING_KEY` | Required secrets |
+| `REDIS_PASSWORD`, `POSTGRES_PASSWORD`, `POSTGRES_USER`, `POSTGRES_DB` | Bundled Redis/Postgres credentials (Docker) |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | First admin account |
+| `DATABASE_URL` | Database the app uses. Blank falls back to `OPENTERMINALUI_SQLITE_URL` (development only) |
+| `REDIS_URL` | Redis for non-Docker runs |
+| `OPENTERMINALUI_CORS_ORIGINS` | Allowed browser origins (default `http://localhost:5173,http://127.0.0.1:5173`) |
+| `APP_PORT` | Host port for the installer and Compose (default 8000) |
+| `RUN_MIGRATIONS`, `RUN_BACKGROUND_SERVICES`, `WEB_CONCURRENCY` | Scaling: run migrations and background services on exactly one replica |
+| `LOG_LEVEL`, `LOG_FORMAT` | Logging (`json` by default, `text` for humans) |
+
+### Market data providers (all optional)
+
+| Variable | Unlocks |
+|---|---|
+| `FMP_API_KEY` | Financial Modeling Prep: US equities, fundamentals, earnings |
+| `FINNHUB_API_KEY` | Finnhub: US real-time WebSocket ticks (`FINNHUB_WS_ENABLED`) |
+| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca US market data (`ALPACA_FEED=iex` by default) |
+| `FRED_API_KEY` | FRED macro and economic series |
+| `KITE_API_KEY`, `KITE_API_SECRET`, `KITE_ACCESS_TOKEN` | Zerodha Kite: NSE/BSE real-time and historical data |
+| `FXMACRODATA_API_KEY` | FXMacroData; public USD data works without it |
+| `ASSETFEED_API_KEY` | Only for the optional `unusual_mentions_detector` plugin (commented out in `.env.example`) |
+
+See [Data Providers](Data-Providers) for routing and fallbacks.
+
+### AI models (all optional)
+
+| Variable | Purpose |
+|---|---|
+| `AGENT_PROVIDER` | `openrouter` (default), `openai`, `lmstudio`, `gemini` or `aimlapi` |
+| `AGENT_MODEL`, `AGENT_FALLBACK_MODELS` | Primary model and fallbacks tried on 429/404 |
+| `OPENROUTER_API_KEY` | OpenRouter (agent console and news emotion analysis) |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `AIMLAPI_API_KEY` | Other hosted providers |
+| `LM_STUDIO_BASE_URL`, `LM_STUDIO_MODEL`, `LM_STUDIO_ENABLED` | Local model through LM Studio |
+| `AGENT_DEBATE_ENABLED` | Enables the multi-agent debate toggle in the console |
+
+See [AI Agent](AI-Agent) for details.
+
+---
+
+## Verify the install
 
 ```bash
-make gate
-# or individually:
-PYTHONPATH=. pytest backend/tests -q --cov=backend --cov-fail-under=45
-cd frontend && npm test
+curl http://localhost:8000/health     # {"status":"ok"}  liveness
+curl http://localhost:8000/ready      # database, Redis and market-data hub checks; 503 if not ready
 ```
 
-All tests should pass. Coverage must remain ≥ 45%.
+In the manual dev setup use port 8010. In development mode the OpenAPI docs are at `/docs`; they are disabled in production.
+
+Then log in and check:
+
+- **Getting started** (from Home, or type `SETUP` in the GO bar, `Ctrl+G`) shows which providers are ready.
+- **Data Quality** shows provider health and feed status.
+- Quotes show a provenance label. `synthetic`, `delayed` or `cached` means you are not seeing live data for that symbol.
+
+Docker logs: `docker compose logs -f backend`.
 
 ---
 
-## Common Issues
+## Common issues
 
-### Kite access token expired
+| Symptom | Cause and fix |
+|---|---|
+| Indian quotes stop being live each morning | Zerodha Kite access tokens expire daily. Generate a new one, update `KITE_ACCESS_TOKEN` and restart, or exchange a fresh request token through `POST /api/kite/auth/session`. Without a valid token, Indian data falls back and is labelled |
+| NSE data missing, delayed or marked fallback | NSE may block automated requests, especially after heavy use or from cloud/container IPs. The app falls back to other sources and labels the result. This is usually not a bug |
+| US fundamentals stop loading, `429` in logs | FMP rate or daily limits on the free tier. Wait for the limit to reset, reduce usage, or use a paid key |
+| Indian data looks synthetic only in Docker | NSE, Kite or Finnhub can reject requests coming from the container's network. Data falls back to labelled sources. Compare with a local (non-Docker) run before treating it as a bug |
+| `docker compose up` fails with "set JWT_SECRET_KEY..." | A required secret is blank in `.env`. Run `./install.sh` or set it with `openssl rand -hex 32` |
+| Container exits with "OPENTERMINALUI_ENV is not set" | The entrypoint refuses to guess. Set `production`, or `development` for single-user use |
+| "SQLite is refused" outside development | Production needs Postgres via `DATABASE_URL`. For a single-user Docker install on SQLite, set `OPENTERMINALUI_ENV=development` and `DATABASE_URL=sqlite:////data/openterminal.db` |
+| Login fails on a fresh install | No admin was seeded because `BOOTSTRAP_ADMIN_PASSWORD` was blank. Set it and run `make seed-admin` (only works while no user exists) |
+| "Registration is disabled" | Self-registration is off in production. Set `REGISTRATION_ENABLED=1` or create users as admin |
+| Frontend dev server shows API errors | The backend is not on the proxy target. Run it on 8010 or set `VITE_PROXY_TARGET` |
+| Agent console does nothing or errors | No AI provider is configured, or the chosen model is unavailable. Set a key and `AGENT_PROVIDER`/`AGENT_MODEL`, or point `LM_STUDIO_*` at a running LM Studio server |
 
-Kite access tokens expire daily. Regenerate at [kite.trade](https://kite.trade) and update `KITE_ACCESS_TOKEN` in `.env`. See [Data Providers](Data-Providers#kite-token-refresh) for the refresh workflow.
-
-### Finnhub free tier — 50 symbol limit
-
-The Finnhub free tier allows a maximum of 50 symbols subscribed to the WebSocket at one time. If you need more, either upgrade to a paid plan or set `FINNHUB_WS_ENABLED=false` to use REST polling only.
-
-### yfinance rate limiting
-
-yfinance is scraping-based with no SLA. If you see `429 Too Many Requests`, reduce the number of concurrent chart requests or add delays between lookups. It is the last-resort fallback provider.
-
-### SQLite vs PostgreSQL
-
-SQLite is the default and works fine for local development. For production or high-concurrency deployments, set `DATABASE_URL` to your PostgreSQL 16 connection string and enable the `postgres` Docker profile. Run `alembic upgrade head` after switching.
-
-### Port conflicts
-
-- Backend default: `8000`
-- Frontend default: `5173`
-
-Change these in `docker-compose.yml` or by passing `--port` to uvicorn.
+Upgrading an older install: read [docs/UPGRADING-security-rehaul.md](https://github.com/Hitheshkaranth/OpenTerminalUI/blob/main/docs/UPGRADING-security-rehaul.md) first.

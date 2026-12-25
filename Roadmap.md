@@ -1,119 +1,124 @@
 # Roadmap
 
----
-
-## Completed Milestones
-
-### Foundation & Core Infrastructure
-- ✅ FastAPI application skeleton with auth middleware, JWT access/refresh tokens
-- ✅ React 18 + TypeScript + Vite frontend scaffold with Zustand and TanStack Query
-- ✅ Docker Compose setup with optional PostgreSQL and Redis profiles
-- ✅ GitHub Actions CI: pytest (45% coverage threshold), Vitest, Playwright, frontend build
-- ✅ Alembic database migration chain (4 versions through institutional data layer)
-
-### Market Data & Charting
-- ✅ Multi-provider OHLCV waterfall (Kite → yfinance → NSEPython for India; FMP → Finnhub → yfinance for US)
-- ✅ WebSocket real-time tick and candle streaming via MarketDataHub
-- ✅ Candle aggregator (tick stream → 1m/5m/15m/30m/1h/4h/1d/1wk/1mo candles)
-- ✅ Extended-hours service for US pre/post-market candles
-- ✅ SQLite OHLCV cache with TTL; optional Redis L2
-- ✅ Chart Workstation (6-chart multi-symbol workspace, drawing tools, persistence)
-- ✅ Delivery volume overlay and Fibonacci/trendline drawing tools
-- ✅ Instrument map and cross-exchange symbol resolution
-
-### Equity Research
-- ✅ Fundamental deep-dive (income statement, balance sheet, cash flow, peers)
-- ✅ Shareholding pattern trends with NSE filing support
-- ✅ Capex tracker and earnings calendar
-- ✅ News ingestion service (3-minute cycle, Finnhub + FMP fallback) with sentiment tagging
-
-### Screener & Alerts
-- ✅ AST-safe screener expression engine with breakout scanner presets
-- ✅ Saved and public screens with visualisation
-- ✅ Alert Engine v2 — user-scoped rules, WebSocket push, history
-
-### Futures & Options Pack
-- ✅ Option chain with Greeks and OI analysis
-- ✅ Multi-leg strategy builder with payoff diagrams
-- ✅ PCR analysis, OI heatmap, and expiry dashboards
-- ✅ Futures terminal with shared chart/indicator stack
-- ✅ PCR snapshot background service
-
-### Backtesting & Model Lab
-- ✅ Capital-aware execution simulation with commission/slippage/spread/market-impact models
-- ✅ Experiment registry (tags, parameters, benchmark bindings)
-- ✅ Walk-forward validation and parameter sweep
-- ✅ Multi-run comparison table with overlaid equity curves
-- ✅ Research reports (equity curve, drawdown, rolling Sharpe, monthly heatmap)
-- ✅ Trade audit blotter with buy/sell chart markers
-
-### Portfolio Lab
-- ✅ Portfolio definitions with rebalance policy and constraints
-- ✅ Multi-model strategy blending
-- ✅ Async multi-asset portfolio backtest jobs
-- ✅ Institutional analytics (correlation matrix, turnover, drawdown attribution)
-- ✅ Dividend tracking and tax lot accounting
-
-### Risk, OMS & Governance
-- ✅ VaR/CVaR, EWMA volatility, stress scenarios, beta, PCA
-- ✅ Order lifecycle tracking and fill management
-- ✅ Restricted-list enforcement and immutable audit log
-- ✅ Ops dashboard with feed health and kill-switch controls
-- ✅ Model governance (code hash binding, promotion workflow)
-
-### Portfolio Analytics & Paper Trading
-- ✅ Paper trading engine (orders, positions, P&L, TCA)
-- ✅ Portfolio analytics (benchmarks, correlation heatmaps, performance attribution)
-- ✅ Cockpit dashboard (portfolio snapshot, signals, risk, events, news aggregator)
-
-### Platform
-- ✅ Plugin system (YAML manifests, sandboxed loader, marketplace UI)
-- ✅ JWT auth with login, register, and password recovery flows
-- ✅ PDF, Excel, CSV export engine
-- ✅ PWA with service worker, offline caching, pull-to-refresh
-- ✅ Mobile-responsive layout with touch interactions
-- ✅ Terminal Design System v2 (semantic CSS tokens, IBM Plex + JetBrains Mono)
-- ✅ Data quality monitoring (scan-based, dashboard, per-symbol score)
+This page lists what has shipped, release by release, and the gaps that are visible in the current code. It has no dates for future work. Release notes and downloads are on the [Releases page](https://github.com/Hitheshkaranth/OpenTerminalUI/releases).
 
 ---
 
-## In Progress
+## Shipped releases
 
-| Task | Description |
+### 1.0.0 (2026-12-25): first stable release
+
+Read the [upgrade notes](https://github.com/Hitheshkaranth/OpenTerminalUI/releases/tag/v1.0.0) before deploying: an unset `OPENTERMINALUI_ENV` now means production.
+
+**AI agent**
+- AI/ML API (`aimlapi`) as an agent provider; picked automatically when its key is the only hosted LLM key. See [AI Agent](AI-Agent).
+- Opt-in per-user risk policy applied to the agent's position-sizing analysis; simulated portfolios only.
+- Reliable live evaluation of agent runs; historical (evidence-cutoff) research mode; strategy experiments with walk-forward and holdout checks.
+
+**Interface**
+- English / Simplified Chinese switch across every screen, without a reload. See [Language](Language).
+- Guided workflows and shared quick access; terminal onboarding (`SETUP`), watchlist imports (TXT/CSV/TradingView) and session-aware Data Quality.
+- Linked watchlist review desk.
+- Portfolio shows each holding in its own currency; mixed USD/INR books are no longer summed without FX.
+
+**Markets and data**
+- Nano (XNO-USD) in the crypto universe; crypto opens in the chart workstation.
+- Market data provenance enforced end to end; provider-key aliases (`OPENTERMINALUI_*`) counted correctly.
+- Backtests: an opt-in "use simulated prices if real data is unavailable" switch. Off by default; simulated runs are marked SIMULATED.
+
+**Plugins**
+- The plugin runtime now runs plugins: live ticks and closed bars reach enabled plugins with a 2-second timeout and per-plugin failure isolation; `create_alert` stores real alerts; invalid manifests are reported; reload keeps the enabled state.
+- New example: `unusual_mentions_detector` (AssetFeed attention flag, opt-in with `ASSETFEED_API_KEY`). See [Plugins](Plugins).
+
+**Security, scale and quality**
+- Auth, tenancy and infrastructure hardening: single-use password reset tokens, fail-closed production defaults, per-user scoping of holdings, scripts, lab records, agent and MCP reads, tokens on WebSockets, SSRF-safe webhooks, Redis-backed rate limits and login lockout.
+- Backtests and user strategies off the event loop (strategies in a resource-limited subprocess); atomic paper-order fills.
+- 88 issues fixed from a QA pass of every screen in English and Chinese.
+
+### 0.9.0 (2026-11-01): connected research
+- **Today** inbox for thesis changes and scheduled-screen entries/exits, with source evidence and per-account review state.
+- **Research dossiers**: measurable thesis conditions, dated observations, optional daily SEC/NSE filing ingestion, revision history, revocable sharing, evidence exports.
+- Scheduled screens (daily/weekly) with explicit data coverage; missing data is never treated as an exit.
+- Earnings reviews that keep the original expectations next to sourced actuals.
+- Portfolio relationship research (shared suppliers, customers, commodities) with citations.
+- Frozen experiments: CSV readiness checks, exploratory and point-in-time modes, deterministic replay.
+- Recoverable agent runs and evidence exports.
+
+### 0.8.0 (2026-09-29): trust the numbers
+- Provenance on every snapshot (`live / delayed / cached / synthetic / unavailable`, source, as-of); per-provider health in the status bar.
+- Fabricated values removed or labelled across ticker tape, yield curve, insiders, dividends and order book.
+- **Settings → Data Providers**: status, and admin key management from the browser.
+- Zerodha Kite holdings/positions import and CSV import (Zerodha / Groww / generic).
+- Paper Buy/Sell from the symbol rail; alert actions (paper order, watchlist, webhook) with dry-run.
+- Grouped navigation rail, Context Rail, unified events hub, linked research notes.
+- Agent: persisted runs and threads, memory and reflections, approval-gated actions, persona ensemble; MCP surface expanded to 45 tools with API-key auth and HTTP transport.
+- Security fixes (screener and strategy sandbox escapes, path traversal, IDOR, admin-only plugin controls) and about 200 verified bug fixes.
+
+### 0.7.0 (2026-09-12): economics and quant research
+- FXMacroData as the free, no-key economics tier; Data Explorer tab.
+- Alpha Zoo, Strategy Export, robustness testing, Shadow Account, Research Autopilot.
+- Screener alerts, PWA support, audit log, plugin gallery, earnings calendar.
+
+### 0.6.0 (2026-07-05)
+- Screener agent (why a stock is in or out of a screen); streaming debate.
+- Native Gemini provider.
+- Portfolio, Portfolio Lab, Mutual Funds and News redesigned; multi-asset terminal and advanced charting.
+- Published Docker image `ghcr.io/hitheshkaranth/openterminalui`.
+
+### 0.5.0 (2026-06-21): the research agent
+- Agent console (`Ctrl/Cmd+J`) with a tool-using loop, screen-aware context, multi-agent debate and Strategy Lab.
+- MCP server over the agent tools.
+- Research knowledge base (arXiv, URL and PDF ingest, TF-IDF retrieval).
+- Parameter sweeps, robustness suite, 30+ performance metrics.
+- One-command installer.
+
+### 0.4.0 (2026-06-14)
+- Pair Trading Lab; 16+ strategy templates; Riskfolio-style Portfolio Optimizer (frontier, HRP, Black-Litterman, risk parity, NCO).
+
+### 0.3.0 (2026-05-17)
+- Local LLM via LM Studio (Gemma) for news sentiment/emotion, screener, briefings, backtest and risk explanations.
+- Architecture fixes; linux/arm64 Docker image as a release asset.
+
+### 0.2.0 (tag only, no release notes)
+- Analytics dashboards, Alert Engine v2 and workspace tooling.
+
+### 0.1.1 (2026-03-28): first public release
+- Multi-market terminal (NSE/BSE, US, F&O, crypto) with the chart workstation, screener and breakout scanners, F&O analytics, backtesting and Model Lab, Portfolio Lab, risk/OMS/governance, paper trading, alerts, plugins, PDF/Excel/CSV export and PWA support. macOS arm64 build.
+
+---
+
+## Next
+
+Gaps that are visible in the code or docs today. They are not commitments and have no dates.
+
+**Plugins**
+- An on-screen panel for plugin output. Today flags reach only the backend log and, with `create_alerts`, the Alerts page.
+- A sandbox, resource limits and a real network permission. Plugins currently run as trusted in-process Python.
+- Persist enabled plugins across restarts and coordinate them across replicas.
+- Deliver `on_portfolio_update`; give `execute_scripts` a capability (it is accepted by the validator but unused).
+- Show rejected manifests on the Plugins page (the API already returns them); a plugin registry (the page shows a placeholder).
+
+**Ops dashboard**
+- Several controls are disabled because nothing backs them: flattening positions (no broker position feed), cancelling OMS orders (no order-cancel endpoint), model deployment, and the live execution tape (no execution feed).
+
+**Research and backtesting**
+- Experiments and Strategy Lab replay only single-instrument SMA strategies; no historical-universe selection.
+- Screen-result alerts support tick conditions only; fundamental expressions and scheduled universe scans are rejected until an evaluator exists.
+- Research retrieval is lexical, not embedding-based.
+
+**Interface**
+- The language preference is stored per browser, not per account; backend and provider messages are English only.
+
+---
+
+## Known limitations
+
+| Limitation | Effect |
 |---|---|
-| **T-003 — Persona Workflows** | Define workflows and session flows for trader, quant researcher, PM, risk analyst, and ops/compliance personas. Maps each persona to required panel regions and keyboard-first interaction requirements. |
-| **T-005 — Typography System** | Standardise the typography scale: compact mono data styles + modern sans navigation/heading styles. Responsive scale, line heights, and usage guidance for dense tables, charts, and panel headers. |
-| **T-008 — Dense Data Grid Patterns** | Standardised table/grid patterns for dense terminal screens: row heights, sticky headers, sorting, inline actions, selection states, and keyboard navigation. Applicable to watchlists, blotters, screeners, and option chain tables. |
+| Zerodha Kite needs a new access token every day | Live Indian data from Kite stops until the token is refreshed |
+| NSE may block automated requests (especially from cloud or Docker IPs) | Indian data falls back to other providers or labelled synthetic data |
+| Free-tier data APIs (FMP, Finnhub and others) are rate-limited | Heavy use returns cached, delayed or unavailable data, labelled in the UI |
+| Free OpenRouter models are often rate-limited or retired | Agent runs fail over to `AGENT_FALLBACK_MODELS`; set another model or use a local one |
+| Paper trading is simulated | No live broker orders are placed by any feature |
 
----
-
-## Planned
-
-### Near-term
-- **Keyboard-first navigation** — command palette, keyboard shortcut registry, modal-less panel focus cycling
-- **Workspace presets** — save/restore full multi-panel layouts by persona (trader, quant, risk analyst)
-- **Context rail** — persistent sidebar with quick-access to symbols, alerts, portfolio positions
-
-### Medium-term
-- **Crypto adapter** — pluggable adapter for crypto exchanges (Binance, Coinbase) using the existing multi-exchange adapter framework
-- **Order routing integration** — connect paper trading order flow to a simulated or live brokerage adapter
-- **Advanced NLP research** — entity extraction and event classification on news feed; connect to screener alerts
-- **Notebook-style research cells** — inline Python execution cells in Model Lab for exploratory analysis
-
-### Longer-term
-- **Expanded plugin marketplace** — community-published plugins with versioning and dependency management
-- **Real-time risk streaming** — live VaR and portfolio Greeks updating on each tick
-- **Multi-broker adapter** — support for Interactive Brokers, Upstox, and other Kite-compatible APIs
-- **Institutional data expand** — additional point-in-time fundamental data sources beyond FMP
-
----
-
-## Known Limitations
-
-| Limitation | Impact | Workaround |
-|---|---|---|
-| Kite access token must be refreshed daily | Breaks real-time India data after midnight IST | Automate morning refresh via cron + Kite TOTP flow |
-| Finnhub free tier limited to 50 WebSocket symbols | Only 50 US symbols can stream live simultaneously | Upgrade to paid Finnhub plan for larger watchlists |
-| yfinance has no SLA | India/US fallback data may be unavailable | yfinance is last-resort only; primary providers provide coverage |
-| FMP free tier limited to 250 API calls/day | US historical data may be rate-limited on heavy usage | Cache responses aggressively (CHART_CACHE_TTL); use paid FMP plan |
-| NSEPython is scraping-based | India tertiary data source may break on NSE website changes | Pin NSEPython ≥ 2.97; monitor for upstream breakage |
+See [Data Providers](Data-Providers) for provider setup.
